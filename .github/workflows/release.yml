@@ -29,11 +29,33 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@main
       - uses: DeterminateSystems/flake-checker-action@main
 
+      # The release is public by now, so it must not wait for drvthru: if one of
+      # these two steps fails, the runner builds. A build that fails on drvthru
+      # fails the job.
       - name: Connect to drvthru
+        id: connect
+        continue-on-error: true
+        timeout-minutes: 5
         run: nix run "$DRVTHRU_CI" -- https://drvthru.iodev.org plundrio
 
+      - name: Try the connection
+        id: drvthru
+        if: steps.connect.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: nix run "$DRVTHRU_CI#retry" -- nix store info --store "$DRVTHRU_STORE"
+
       - name: Build ${{ matrix.arch }} binary
-        run: nix run "$DRVTHRU_CI#build" -- .#${{ matrix.pkg }}
+        env:
+          ON_DRVTHRU: ${{ steps.drvthru.outcome == 'success' }}
+          PACKAGE: .#${{ matrix.pkg }}
+        run: |
+          if [ "$ON_DRVTHRU" = true ]; then
+            nix run "$DRVTHRU_CI#build" -- "$PACKAGE"
+          else
+            echo "::warning title=Not built on drvthru::This job could not connect to drvthru, so GitHub's runner builds $PACKAGE. The connection steps say why."
+            nix build "$PACKAGE"
+          fi
 
       - name: Upload ${{ matrix.arch }} binary
         uses: actions/upload-release-asset@v1
@@ -68,11 +90,33 @@ jobs:
         with:
           fail-mode: true
 
+      # The release is public by now, so it must not wait for drvthru: if one of
+      # these two steps fails, the runner builds. A build that fails on drvthru
+      # fails the job.
       - name: Connect to drvthru
+        id: connect
+        continue-on-error: true
+        timeout-minutes: 5
         run: nix run "$DRVTHRU_CI" -- https://drvthru.iodev.org plundrio
 
+      - name: Try the connection
+        id: drvthru
+        if: steps.connect.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: nix run "$DRVTHRU_CI#retry" -- nix store info --store "$DRVTHRU_STORE"
+
       - name: Build Docker image with Nix
-        run: nix run "$DRVTHRU_CI#build" -- .#${{ matrix.nix_package }}
+        env:
+          ON_DRVTHRU: ${{ steps.drvthru.outcome == 'success' }}
+          PACKAGE: .#${{ matrix.nix_package }}
+        run: |
+          if [ "$ON_DRVTHRU" = true ]; then
+            nix run "$DRVTHRU_CI#build" -- "$PACKAGE"
+          else
+            echo "::warning title=Not built on drvthru::This job could not connect to drvthru, so GitHub's runner builds $PACKAGE. The connection steps say why."
+            nix build "$PACKAGE"
+          fi
 
       - name: Push image with skopeo
         env:
