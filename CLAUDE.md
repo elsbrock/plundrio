@@ -28,7 +28,7 @@ nix develop
 go build ./cmd/plundrio && ./plundrio run --help
 ```
 
-**CI** (`.github/workflows/build.yml`) runs `nix build` for all four targets (native, aarch64, docker, docker-aarch64) on every push/PR.
+**CI** (`.github/workflows/build.yml`) runs the Go build and tests on every push/PR, and builds all four Nix targets (native, aarch64, docker, docker-aarch64) on [drvthru](https://drvthru.iodev.org). PRs from forks get only the Go job. Releases (`release.yml`) are built on drvthru too.
 
 **Important**: Dependencies are pinned by `gomod2nix.toml`, not a `vendorHash`. When `go.mod`/`go.sum` change, regenerate it with `nix develop --command gomod2nix generate` and commit the result, or the Nix build will use stale dependencies.
 

@@ -16,3 +16,36 @@ jobs:
       - run: go build ./...
       - run: go test ./...
       - run: go test -race ./...
+
+  # The four packages of the flake, built on drvthru. A pull request from a fork
+  # gets no identity from GitHub, so this job is skipped there.
+  nix:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency: # a new push to a pull request cancels the older run
+      group: nix-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    permissions:
+      contents: read
+      id-token: write # the job shows drvthru the identity GitHub gives it
+      statuses: write # shows each package beside its commit
+    env:
+      DRVTHRU_CI: https://drvthru.iodev.org/ci/stable.tar.gz
+      PACKAGES: .#plundrio .#plundrio-aarch64 .#plundrio-docker .#plundrio-docker-aarch64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@main
+      - name: Connect to drvthru
+        run: nix run "$DRVTHRU_CI" -- https://drvthru.iodev.org plundrio
+      - name: Build
+        run: |
+          # shellcheck disable=SC2086 # a list of packages
+          nix run "$DRVTHRU_CI#build" -- --no-copy $PACKAGES
+      - name: Summary
+        if: ${{ !cancelled() }} # also when a build failed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # shellcheck disable=SC2086 # a list of packages
+          nix run "$DRVTHRU_CI#summary" -- $PACKAGES
