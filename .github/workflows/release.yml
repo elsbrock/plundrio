@@ -4,12 +4,16 @@ on:
   release:
     types: [published]
 
+env:
+  DRVTHRU_CI: https://drvthru.iodev.org/ci/stable.tar.gz
+
 jobs:
   binaries:
     name: Release Binaries
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write # the job shows drvthru the identity GitHub gives it
     if: github.event_name == 'release'
     strategy:
       matrix:
@@ -23,11 +27,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@main
-      - uses: DeterminateSystems/magic-nix-cache-action@main
       - uses: DeterminateSystems/flake-checker-action@main
 
+      - name: Connect to drvthru
+        run: nix run "$DRVTHRU_CI" -- https://drvthru.iodev.org plundrio
+
       - name: Build ${{ matrix.arch }} binary
-        run: nix build .#${{ matrix.pkg }}
+        run: nix run "$DRVTHRU_CI#build" -- .#${{ matrix.pkg }}
 
       - name: Upload ${{ matrix.arch }} binary
         uses: actions/upload-release-asset@v1
@@ -46,6 +52,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # as above
     strategy:
       fail-fast: false
       matrix:
@@ -57,13 +64,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@main
-      - uses: DeterminateSystems/magic-nix-cache-action@main
       - uses: DeterminateSystems/flake-checker-action@main
         with:
           fail-mode: true
 
+      - name: Connect to drvthru
+        run: nix run "$DRVTHRU_CI" -- https://drvthru.iodev.org plundrio
+
       - name: Build Docker image with Nix
-        run: nix build .#${{ matrix.nix_package }}
+        run: nix run "$DRVTHRU_CI#build" -- .#${{ matrix.nix_package }}
 
       - name: Push image with skopeo
         env:
